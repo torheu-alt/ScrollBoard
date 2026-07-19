@@ -1,0 +1,1085 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Laufschrift-Anzeige</title>
+    <style>
+        /* ===========================
+             CSS-Variablen & Reset
+             =========================== */
+        :root {
+            --bg-color: #1c1c1e;
+            --text-color: #ffffff;
+            --font-family: 'Inter', 'Helvetica Neue', 'Arial', sans-serif;
+            --font-size: 120px;
+            --font-weight: 400;
+            --font-style: normal;
+            --text-transform: none;
+            --speed-multiplier: 1;
+            --control-bg: rgba(28, 28, 30, 0.94);
+            --control-border: rgba(255, 255, 255, 0.12);
+            --accent: #007aff;
+            --accent-hover: #0060cc;
+            --input-bg: rgba(255, 255, 255, 0.07);
+            --input-border: rgba(255, 255, 255, 0.15);
+            --input-text: #ffffff;
+            --slider-track: rgba(255, 255, 255, 0.2);
+            --button-bg: rgba(255, 255, 255, 0.08);
+            --button-hover: rgba(255, 255, 255, 0.16);
+            --control-height: 130px;
+            --transition-speed: 0.3s;
+        }
+
+        *,
+        *::before,
+        *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        html,
+        body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+            background: var(--bg-color);
+            color: #ffffff;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+            user-select: none;
+            -webkit-user-select: none;
+            transition: background-color 0.5s ease;
+        }
+
+        /* ===========================
+             Hauptbereich (Laufschrift)
+             =========================== */
+        .ticker-stage {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: var(--control-height);
+            display: flex;
+            align-items: center;
+            overflow: hidden;
+            transition: bottom 0.4s cubic-bezier(0.25, 0.1, 0.25, 1);
+            z-index: 1;
+        }
+
+        /* Im Vollbild-Modus: Steuerleiste ausgeblendet → Bühne füllt gesamten Bildschirm */
+        body.fullscreen .ticker-stage {
+            bottom: 0;
+        }
+
+        /* Der bewegliche Text-Wrapper */
+        .ticker-track {
+            position: absolute;
+            display: flex;
+            flex-direction: row;
+            flex-wrap: nowrap;
+            align-items: center;
+            white-space: nowrap;
+            will-change: transform;
+            /* Kein Text-Selektieren im Ticker */;
+        }
+
+        /* Einzelner Text-Span */
+        .ticker-text {
+            display: inline-block;
+            white-space: nowrap;
+            padding-right: 0.3em;
+            /* Kleiner Abstand zwischen Duplikaten */
+            font-family: var(--font-family);
+            font-size: var(--font-size);
+            font-weight: var(--font-weight);
+            font-style: var(--font-style);
+            text-transform: var(--text-transform);
+            color: var(--text-color);
+            line-height: 1;
+            letter-spacing: -0.01em;
+            transition: font-family 0.2s ease, font-size 0.15s ease, color 0.3s ease;
+        }
+
+        /* ===========================
+             Steuerleiste
+             =========================== */
+        .control-bar {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            height: var(--control-height);
+            background: var(--control-bg);
+            border-top: 1px solid var(--control-border);
+            backdrop-filter: blur(24px);
+            -webkit-backdrop-filter: blur(24px);
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 10px 14px;
+            padding: 10px 20px;
+            z-index: 100;
+            transition: transform 0.4s cubic-bezier(0.25, 0.1, 0.25, 1),
+                opacity 0.4s ease;
+            box-shadow: 0 -4px 30px rgba(0, 0, 0, 0.5);
+        }
+
+        /* Im Vollbild: Leiste standardmäßig versteckt */
+        body.fullscreen .control-bar {
+            transform: translateY(105%);
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        /* Sichtbar-Klasse für Mouseover im Vollbild */
+        body.fullscreen .control-bar.visible {
+            transform: translateY(0);
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        /* ===========================
+             Steuerelemente
+             =========================== */
+        .control-group {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .control-group label {
+            font-size: 11px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: rgba(255, 255, 255, 0.6);
+            white-space: nowrap;
+            min-width: auto;
+        }
+
+        /* Texteingabe */
+        .text-input {
+            flex: 1 1 300px;
+            min-width: 200px;
+            background: var(--input-bg);
+            border: 1px solid var(--input-border);
+            border-radius: 10px;
+            padding: 10px 14px;
+            color: var(--input-text);
+            font-size: 15px;
+            font-family: inherit;
+            outline: none;
+            transition: all 0.2s ease;
+            letter-spacing: 0.01em;
+        }
+        .text-input:focus {
+            border-color: var(--accent);
+            background: rgba(255, 255, 255, 0.1);
+            box-shadow: 0 0 0 3px rgba(0, 122, 255, 0.15);
+        }
+        .text-input::placeholder {
+            color: rgba(255, 255, 255, 0.35);
+        }
+
+        /* Schieberegler */
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100px;
+            height: 6px;
+            border-radius: 3px;
+            background: var(--slider-track);
+            outline: none;
+            cursor: pointer;
+            transition: background 0.2s ease;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            background: #ffffff;
+            border: 2px solid var(--accent);
+            cursor: pointer;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+        }
+        input[type="range"]::-webkit-slider-thumb:active {
+            transform: scale(1.15);
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+        }
+        input[type="range"]:focus::-webkit-slider-thumb {
+            box-shadow: 0 0 0 6px rgba(0, 122, 255, 0.2);
+        }
+
+        /* Farbwähler */
+        input[type="color"] {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 34px;
+            height: 30px;
+            border-radius: 8px;
+            border: 2px solid var(--input-border);
+            cursor: pointer;
+            background: transparent;
+            padding: 2px;
+            transition: border-color 0.2s ease, box-shadow 0.2s ease;
+        }
+        input[type="color"]:hover {
+            border-color: rgba(255, 255, 255, 0.4);
+        }
+        input[type="color"]:focus {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 3px rgba(0, 122, 255, 0.2);
+            outline: none;
+        }
+        input[type="color"]::-webkit-color-swatch-wrapper {
+            padding: 0;
+        }
+        input[type="color"]::-webkit-color-swatch {
+            border-radius: 5px;
+            border: none;
+        }
+
+        /* Schnellfarben-Buttons */
+        .quick-color-btn {
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            border: 2px solid rgba(255, 255, 255, 0.25);
+            cursor: pointer;
+            transition: all 0.2s ease;
+            flex-shrink: 0;
+        }
+        .quick-color-btn:hover {
+            border-color: rgba(255, 255, 255, 0.7);
+            transform: scale(1.1);
+            box-shadow: 0 0 12px rgba(255, 255, 255, 0.2);
+        }
+        .quick-color-btn.active {
+            border-color: #ffffff;
+            box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.35);
+        }
+        .quick-color-btn.black {
+            background: #000000;
+        }
+        .quick-color-btn.darkblue {
+            background: #0a1e3d;
+        }
+        .quick-color-btn.darkgray {
+            background: #2c2c2e;
+        }
+
+        /* Dropdown */
+        select {
+            background: var(--input-bg);
+            border: 1px solid var(--input-border);
+            border-radius: 10px;
+            padding: 8px 30px 8px 12px;
+            color: var(--input-text);
+            font-size: 13px;
+            font-family: inherit;
+            cursor: pointer;
+            outline: none;
+            transition: all 0.2s ease;
+            -webkit-appearance: none;
+            appearance: none;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='white' stroke-width='2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: right 10px center;
+            min-width: 130px;
+        }
+        select:focus {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 3px rgba(0, 122, 255, 0.15);
+        }
+
+        /* Checkboxen */
+        .checkbox-label {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            font-size: 12px;
+            font-weight: 500;
+            color: rgba(255, 255, 255, 0.8);
+            cursor: pointer;
+            white-space: nowrap;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        .checkbox-label input[type="checkbox"] {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 18px;
+            height: 18px;
+            border-radius: 5px;
+            border: 2px solid rgba(255, 255, 255, 0.35);
+            background: transparent;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            flex-shrink: 0;
+            position: relative;
+        }
+        .checkbox-label input[type="checkbox"]:checked {
+            background: var(--accent);
+            border-color: var(--accent);
+        }
+        .checkbox-label input[type="checkbox"]:checked::after {
+            content: '';
+            position: absolute;
+            left: 4px;
+            top: 1px;
+            width: 6px;
+            height: 10px;
+            border: solid white;
+            border-width: 0 2px 2px 0;
+            transform: rotate(45deg);
+        }
+        .checkbox-label input[type="checkbox"]:focus {
+            box-shadow: 0 0 0 3px rgba(0, 122, 255, 0.2);
+        }
+
+        /* Vollbild-Button */
+        .fullscreen-btn {
+            background: var(--accent);
+            color: #ffffff;
+            border: none;
+            border-radius: 10px;
+            padding: 10px 18px;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            white-space: nowrap;
+            transition: all 0.2s ease;
+            letter-spacing: 0.02em;
+            flex-shrink: 0;
+        }
+        .fullscreen-btn:hover {
+            background: var(--accent-hover);
+            box-shadow: 0 4px 16px rgba(0, 122, 255, 0.4);
+            transform: translateY(-1px);
+        }
+        .fullscreen-btn:active {
+            transform: scale(0.97);
+        }
+
+        /* Wert-Anzeige neben Schiebereglern */
+        .value-display {
+            font-size: 11px;
+            font-weight: 600;
+            color: rgba(255, 255, 255, 0.55);
+            min-width: 30px;
+            text-align: center;
+            white-space: nowrap;
+        }
+
+        /* ===========================
+             Responsive Anpassungen
+             =========================== */
+        @media (max-width: 900px) {
+            :root {
+                --control-height: 200px;
+            }
+            .control-bar {
+                gap: 6px 10px;
+                padding: 8px 12px;
+            }
+            .text-input {
+                flex: 1 1 100%;
+                min-width: 100%;
+            }
+            input[type="range"] {
+                width: 70px;
+            }
+            select {
+                min-width: 100px;
+                font-size: 11px;
+            }
+            .fullscreen-btn {
+                padding: 8px 14px;
+                font-size: 12px;
+            }
+        }
+
+        @media (max-width: 500px) {
+            :root {
+                --control-height: 240px;
+            }
+            .control-bar {
+                gap: 4px 6px;
+                padding: 6px 8px;
+            }
+            input[type="range"] {
+                width: 55px;
+            }
+            .quick-color-btn {
+                width: 22px;
+                height: 22px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- ===========================
+    Hauptbereich – die Laufschrift
+    =========================== -->
+    <div class="ticker-stage" id="tickerStage">
+        <div class="ticker-track" id="tickerTrack">
+            <!-- Wird dynamisch mit Text-Spans befüllt -->
+        </div>
+    </div>
+
+    <!-- ===========================
+    Steuerleiste
+    =========================== -->
+    <div class="control-bar" id="controlBar">
+        <!-- Texteingabe -->
+        <input
+        type="text"
+        class="text-input"
+        id="textInput"
+        placeholder="Text für die Laufschrift eingeben …"
+        value="Herzlich willkommen! • Welcome! • Bienvenue!"
+        >
+
+        <!-- Schriftgröße -->
+        <div class="control-group">
+            <label for="fontSizeSlider">Größe</label>
+            <input type="range" id="fontSizeSlider" min="40" max="250" value="120" step="1">
+            <span class="value-display" id="fontSizeDisplay">120px</span>
+        </div>
+
+        <!-- Geschwindigkeit -->
+        <div class="control-group">
+            <label for="speedSlider">Tempo</label>
+            <input type="range" id="speedSlider" min="1" max="10" value="4" step="0.1">
+            <span class="value-display" id="speedDisplay">4</span>
+        </div>
+
+        <!-- Schriftfarbe -->
+        <div class="control-group">
+            <label for="textColorPicker">Schrift</label>
+            <input type="color" id="textColorPicker" value="#ffffff">
+        </div>
+
+        <!-- Hintergrundfarbe + Schnellwahltasten -->
+        <div class="control-group">
+            <label for="bgColorPicker">Hintergrund</label>
+            <input type="color" id="bgColorPicker" value="#1c1c1e">
+            <button class="quick-color-btn black active" data-bg="#000000" title="Schwarz"></button>
+            <button class="quick-color-btn darkblue" data-bg="#0a1e3d" title="Dunkelblau"></button>
+            <button class="quick-color-btn darkgray" data-bg="#2c2c2e" title="Dunkelgrau"></button>
+        </div>
+
+        <!-- Schriftart -->
+        <div class="control-group">
+            <label for="fontSelect">Schriftart</label>
+            <select id="fontSelect">
+                <option value="Inter">Inter</option>
+                <option value="Helvetica Neue">Helvetica Neue</option>
+                <option value="Arial">Arial</option>
+                <option value="Verdana">Verdana</option>
+                <option value="Roboto">Roboto</option>
+                <option value="Tahoma">Tahoma</option>
+                <option value="Trebuchet MS">Trebuchet MS</option>
+                <option value="Georgia">Georgia</option>
+                <option value="Times New Roman">Times New Roman</option>
+                <option value="Courier New">Courier New</option>
+            </select>
+        </div>
+
+        <!-- Checkboxen -->
+        <div class="control-group">
+            <label class="checkbox-label">
+                <input type="checkbox" id="boldCheckbox">
+                Fett
+            </label>
+            <label class="checkbox-label">
+                <input type="checkbox" id="italicCheckbox">
+                Kursiv
+            </label>
+            <label class="checkbox-label">
+                <input type="checkbox" id="uppercaseCheckbox">
+                GROSS
+            </label>
+        </div>
+
+        <!-- Vollbild-Button -->
+        <button class="fullscreen-btn" id="fullscreenBtn" title="Vollbild aktivieren">
+            ⛶ Vollbild
+        </button>
+    </div>
+
+    <script>
+        (function() {
+            // ===========================
+            // DOM-Referenzen
+            // ===========================
+            const tickerStage = document.getElementById('tickerStage');
+            const tickerTrack = document.getElementById('tickerTrack');
+            const controlBar = document.getElementById('controlBar');
+            const textInput = document.getElementById('textInput');
+            const fontSizeSlider = document.getElementById('fontSizeSlider');
+            const fontSizeDisplay = document.getElementById('fontSizeDisplay');
+            const speedSlider = document.getElementById('speedSlider');
+            const speedDisplay = document.getElementById('speedDisplay');
+            const textColorPicker = document.getElementById('textColorPicker');
+            const bgColorPicker = document.getElementById('bgColorPicker');
+            const fontSelect = document.getElementById('fontSelect');
+            const boldCheckbox = document.getElementById('boldCheckbox');
+            const italicCheckbox = document.getElementById('italicCheckbox');
+            const uppercaseCheckbox = document.getElementById('uppercaseCheckbox');
+            const fullscreenBtn = document.getElementById('fullscreenBtn');
+            const quickColorBtns = document.querySelectorAll('.quick-color-btn');
+
+            // ===========================
+            // Zustand der Anwendung
+            // ===========================
+            const state = {
+                text: textInput.value,
+                fontSize: parseInt(fontSizeSlider.value),
+                speedValue: parseFloat(speedSlider.value), // 1–10 (Regler-Wert)
+                speedPxPerSec: sliderValueToPxPerSec(parseFloat(speedSlider.value)),
+                textColor: textColorPicker.value,
+                bgColor: bgColorPicker.value,
+                fontFamily: fontSelect.value,
+                isBold: boldCheckbox.checked,
+                isItalic: italicCheckbox.checked,
+                forceUppercase: uppercaseCheckbox.checked,
+                isFullscreen: false,
+                activeQuickBg: '#1c1c1e', // Welche Schnellfarbe (oder null) aktuell aktiv ist
+            };
+
+            // ===========================
+            // Laufschrift-Animation
+            // ===========================
+            let textSpans = []; // Array der DOM-Elemente im Ticker
+            let singleTextWidth = 0; // Breite eines einzelnen Text-Spans
+            let totalWidth = 0; // Gesamtbreite aller Spans
+            let position = 0; // Aktuelle X-Position (negativ = nach links verschoben)
+            let lastTimestamp = 0; // Für deltaTime-Berechnung
+            let animationId = null; // requestAnimationFrame-ID
+            let isAnimating = false;
+
+            /**
+             * Wandelt den Schieberegler-Wert (1–10) in Pixel pro Sekunde um.
+             * Bereich: 15 px/s (sehr langsam) bis 500 px/s (sehr schnell).
+             * Leicht exponentielle Kurve für intuitiveres Gefühl.
+             */
+            function sliderValueToPxPerSec(sliderVal) {
+                const minSpeed = 15;
+                const maxSpeed = 500;
+                // Exponentielle Abbildung: fühlt sich natürlicher an
+                const t = (sliderVal - 1) / 9; // 0 bis 1
+                const exp = Math.pow(t, 1.4); // Leicht exponentielle Kurve
+                return minSpeed + exp * (maxSpeed - minSpeed);
+            }
+
+            /**
+             * Misst die Breite eines einzelnen Text-Spans.
+             * Erstellt ggf. einen temporären Mess-Span oder nutzt einen vorhandenen.
+             */
+            function measureSingleTextWidth() {
+                // Temporären Mess-Span außerhalb des sichtbaren Bereichs erstellen
+                const measureSpan = document.createElement('span');
+                measureSpan.className = 'ticker-text';
+                measureSpan.textContent = state.text || ' '; // Leerzeichen als Fallback
+                measureSpan.style.fontFamily = state.fontFamily;
+                measureSpan.style.fontSize = state.fontSize + 'px';
+                measureSpan.style.fontWeight = state.isBold ? '700' : '400';
+                measureSpan.style.fontStyle = state.isItalic ? 'italic' : 'normal';
+                measureSpan.style.textTransform = state.forceUppercase ? 'uppercase' : 'none';
+                measureSpan.style.position = 'absolute';
+                measureSpan.style.visibility = 'hidden';
+                measureSpan.style.whiteSpace = 'nowrap';
+                measureSpan.style.paddingRight = '0.3em';
+                document.body.appendChild(measureSpan);
+                const width = measureSpan.getBoundingClientRect().width;
+                document.body.removeChild(measureSpan);
+                return Math.max(width, 1); // Mindestens 1px, um Division durch 0 zu vermeiden
+            }
+
+            /**
+             * Baut die Text-Spans im Ticker-Track neu auf.
+             * Erstellt genügend Duplikate, um die Bildschirmbreite sicher zu füllen.
+             */
+            function rebuildTickerSpans() {
+                // Alte Spans entfernen
+                tickerTrack.innerHTML = '';
+                textSpans = [];
+
+                const text = state.text || ' '; // Fallback, damit etwas sichtbar ist
+
+                // Breite eines einzelnen Textes messen
+                singleTextWidth = measureSingleTextWidth();
+
+                // Bildschirmbreite ermitteln
+                const stageWidth = tickerStage.getBoundingClientRect().width;
+
+                // Anzahl benötigter Duplikate: mindestens 2, und genug um die Bühne zu füllen
+                const minCopies = Math.ceil(stageWidth / singleTextWidth) + 1;
+                const numCopies = Math.max(minCopies, 2);
+
+                // Spans erstellen
+                for (let i = 0; i < numCopies; i++) {
+                    const span = document.createElement('span');
+                    span.className = 'ticker-text';
+                    span.textContent = text;
+                    span.style.fontFamily = state.fontFamily;
+                    span.style.fontSize = state.fontSize + 'px';
+                    span.style.fontWeight = state.isBold ? '700' : '400';
+                    span.style.fontStyle = state.isItalic ? 'italic' : 'normal';
+                    span.style.textTransform = state.forceUppercase ? 'uppercase' : 'none';
+                    span.style.color = state.textColor;
+                    tickerTrack.appendChild(span);
+                    textSpans.push(span);
+                }
+
+                totalWidth = singleTextWidth * numCopies;
+
+                // Position zurücksetzen
+                position = 0;
+                tickerTrack.style.transform = `translateX(${position}px)`;
+            }
+
+            /**
+             * Aktualisiert die Stile aller vorhandenen Text-Spans,
+             * ohne sie komplett neu zu erstellen (effizienter bei Farb-/Stiländerungen).
+             */
+            function updateSpanStyles() {
+                const text = state.text || ' ';
+                textSpans.forEach(span => {
+                    span.textContent = text;
+                    span.style.fontFamily = state.fontFamily;
+                    span.style.fontSize = state.fontSize + 'px';
+                    span.style.fontWeight = state.isBold ? '700' : '400';
+                    span.style.fontStyle = state.isItalic ? 'italic' : 'normal';
+                    span.style.textTransform = state.forceUppercase ? 'uppercase' :
+                        'none';
+                    span.style.color = state.textColor;
+                });
+            }
+
+            /**
+             * Die Haupt-Animationsschleife.
+             * Läuft mit requestAnimationFrame für absolut flüssige Darstellung.
+             */
+            function animate(timestamp) {
+                if (!isAnimating) return;
+
+                if (lastTimestamp === 0) {
+                    lastTimestamp = timestamp;
+                }
+
+                // deltaTime in Sekunden (auf max. 0.1s begrenzt, um Sprünge bei Tab-Wechsel zu vermeiden)
+                const deltaSec = Math.min((timestamp - lastTimestamp) / 1000, 0.1);
+                lastTimestamp = timestamp;
+
+                // Position aktualisieren (von rechts nach links)
+                position -= state.speedPxPerSec * deltaSec;
+
+                // Nahtlose Schleife: Wenn der erste Text komplett durchgelaufen ist,
+                // springen wir um eine Textbreite zurück.
+                if (position <= -singleTextWidth) {
+                    position += singleTextWidth;
+                    // Sicherstellen, dass wir nicht zu weit springen
+                    if (position > 0) position = 0;
+                }
+
+                // Position auf den Track anwenden (nur ganze Subpixel für Performance)
+                tickerTrack.style.transform = `translateX(${position}px)`;
+
+                animationId = requestAnimationFrame(animate);
+            }
+
+            /**
+             * Startet die Animation (falls nicht bereits aktiv).
+             */
+            function startAnimation() {
+                if (!isAnimating) {
+                    isAnimating = true;
+                    lastTimestamp = 0;
+                    animationId = requestAnimationFrame(animate);
+                }
+            }
+
+            /**
+             * Stoppt die Animation kurz (für Umbauten).
+             */
+            function stopAnimation() {
+                if (isAnimating) {
+                    isAnimating = false;
+                    if (animationId) {
+                        cancelAnimationFrame(animationId);
+                        animationId = null;
+                    }
+                    lastTimestamp = 0;
+                }
+            }
+
+            /**
+             * Vollständiger Neuaufbau der Laufschrift (nach Text-/Größen-/Font-Änderungen).
+             */
+            function fullRebuild() {
+                stopAnimation();
+                rebuildTickerSpans();
+                updateCSSVariables();
+                startAnimation();
+            }
+
+            /**
+             * Leichtes Update (nur Stile, keine Neumessung nötig).
+             * Wird bei Farb- oder Stil-Änderungen verwendet,
+             * die die Textbreite nicht verändern.
+             */
+            function lightUpdate() {
+                updateSpanStyles();
+                updateCSSVariables();
+                // Breite könnte sich durch Fett/Kursiv ändern → sicherheitshalber neu messen
+                const newWidth = measureSingleTextWidth();
+                if (Math.abs(newWidth - singleTextWidth) > 0.5) {
+                    // Breite hat sich geändert → vollständiger Neuaufbau
+                    fullRebuild();
+                } else {
+                    singleTextWidth = newWidth;
+                    totalWidth = singleTextWidth * textSpans.length;
+                }
+            }
+
+            /**
+             * Aktualisiert CSS-Variablen für globale Stile.
+             */
+            function updateCSSVariables() {
+                const root = document.documentElement;
+                root.style.setProperty('--bg-color', state.bgColor);
+                root.style.setProperty('--text-color', state.textColor);
+                root.style.setProperty('--font-family', state.fontFamily);
+                root.style.setProperty('--font-size', state.fontSize + 'px');
+                root.style.setProperty('--font-weight', state.isBold ? '700' : '400');
+                root.style.setProperty('--font-style', state.isItalic ? 'italic' : 'normal');
+                root.style.setProperty('--text-transform', state.forceUppercase ? 'uppercase' : 'none');
+                document.body.style.backgroundColor = state.bgColor;
+            }
+
+            // ===========================
+            // Vollbild-Verwaltung
+            // ===========================
+            let hideControlTimeout = null;
+            const HIDE_DELAY_MS = 2200; // Verzögerung bis zum Ausblenden der Leiste im Vollbild
+
+            /**
+             * Zeigt die Steuerleiste an (im Vollbild-Modus).
+             */
+            function showControlBar() {
+                controlBar.classList.add('visible');
+                // Bestehenden Timeout löschen
+                if (hideControlTimeout) {
+                    clearTimeout(hideControlTimeout);
+                    hideControlTimeout = null;
+                }
+            }
+
+            /**
+             * Blendet die Steuerleiste nach Verzögerung aus (nur im Vollbild).
+             */
+            function scheduleHideControlBar() {
+                if (!state.isFullscreen) return;
+                if (hideControlTimeout) clearTimeout(hideControlTimeout);
+                hideControlTimeout = setTimeout(() => {
+                    // Nur ausblenden, wenn die Maus nicht im unteren Bereich ist
+                    controlBar.classList.remove('visible');
+                    hideControlTimeout = null;
+                }, HIDE_DELAY_MS);
+            }
+
+            /**
+             * Prüft, ob sich die Maus im unteren Bildschirmbereich befindet.
+             */
+            function isMouseNearBottom(clientY) {
+                const threshold = 90; // px vom unteren Rand
+                return clientY > window.innerHeight - threshold;
+            }
+
+            /**
+             * Aktiviert den Vollbild-Modus.
+             */
+            function enterFullscreen() {
+                const el = document.documentElement;
+                const requestFS =
+                    el.requestFullscreen ||
+                    el.webkitRequestFullscreen ||
+                    el.msRequestFullscreen;
+                if (requestFS) {
+                    requestFS.call(el).catch((err) => {
+                        console.warn('Vollbild konnte nicht aktiviert werden:', err);
+                    });
+                }
+            }
+
+            /**
+             * Verlässt den Vollbild-Modus.
+             */
+            function exitFullscreen() {
+                const exitFS =
+                    document.exitFullscreen ||
+                    document.webkitExitFullscreen ||
+                    document.msExitFullscreen;
+                if (exitFS && isDocumentInFullscreen()) {
+                    exitFS.call(document).catch(() => {});
+                }
+            }
+
+            /**
+             * Prüft, ob sich das Dokument im Vollbild befindet.
+             */
+            function isDocumentInFullscreen() {
+                return !!(
+                    document.fullscreenElement ||
+                    document.webkitFullscreenElement ||
+                    document.msFullscreenElement
+                );
+            }
+
+            /**
+             * Reagiert auf Vollbild-Änderungen (durch Button oder ESC).
+             */
+            function onFullscreenChange() {
+                const nowFullscreen = isDocumentInFullscreen();
+                state.isFullscreen = nowFullscreen;
+
+                if (nowFullscreen) {
+                    document.body.classList.add('fullscreen');
+                    controlBar.classList.remove('visible');
+                    fullscreenBtn.textContent = '⛶ Verlassen';
+                    // Maus-Tracking starten
+                    document.addEventListener('mousemove', onMouseMoveFullscreen);
+                } else {
+                    document.body.classList.remove('fullscreen');
+                    controlBar.classList.add('visible');
+                    fullscreenBtn.textContent = '⛶ Vollbild';
+                    if (hideControlTimeout) {
+                        clearTimeout(hideControlTimeout);
+                        hideControlTimeout = null;
+                    }
+                    // Maus-Tracking entfernen
+                    document.removeEventListener('mousemove', onMouseMoveFullscreen);
+                }
+
+                // Bühne hat sich geändert → Ticker neu aufbauen
+                fullRebuild();
+            }
+
+            /**
+             * Mausbewegungs-Handler für den Vollbild-Modus.
+             */
+            function onMouseMoveFullscreen(e) {
+                if (!state.isFullscreen) return;
+                if (isMouseNearBottom(e.clientY)) {
+                    showControlBar();
+                    // Timeout neu starten, wenn die Maus im unteren Bereich bleibt
+                    scheduleHideControlBar();
+                } else {
+                    // Maus ist oben → Ausblenden planen
+                    scheduleHideControlBar();
+                }
+            }
+
+            // ===========================
+            // Event-Listener
+            // ===========================
+
+            // Texteingabe
+            textInput.addEventListener('input', () => {
+                state.text = textInput.value;
+                fullRebuild();
+            });
+
+            // Schriftgröße
+            fontSizeSlider.addEventListener('input', () => {
+                state.fontSize = parseInt(fontSizeSlider.value);
+                fontSizeDisplay.textContent = state.fontSize + 'px';
+                fullRebuild();
+            });
+
+            // Geschwindigkeit
+            speedSlider.addEventListener('input', () => {
+                state.speedValue = parseFloat(speedSlider.value);
+                state.speedPxPerSec = sliderValueToPxPerSec(state.speedValue);
+                speedDisplay.textContent = state.speedValue.toFixed(1);
+                // Kein Neuaufbau nötig – die Animation verwendet state.speedPxPerSec live
+            });
+
+            // Schriftfarbe
+            textColorPicker.addEventListener('input', () => {
+                state.textColor = textColorPicker.value;
+                lightUpdate();
+            });
+
+            // Hintergrundfarbe (individuell)
+            bgColorPicker.addEventListener('input', () => {
+                state.bgColor = bgColorPicker.value;
+                state.activeQuickBg = null; // Keine Schnellfarbe mehr aktiv
+                updateQuickColorActiveState();
+                updateCSSVariables();
+                document.body.style.backgroundColor = state.bgColor;
+            });
+
+            // Schnellfarben-Buttons
+            quickColorBtns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const bgColor = btn.getAttribute('data-bg');
+                    if (bgColor) {
+                        state.bgColor = bgColor;
+                        state.activeQuickBg = bgColor;
+                        bgColorPicker.value = bgColor;
+                        updateQuickColorActiveState();
+                        updateCSSVariables();
+                        document.body.style.backgroundColor = state.bgColor;
+                    }
+                });
+            });
+
+            /**
+             * Aktualisiert die visuelle Hervorhebung der Schnellfarben-Buttons.
+             */
+            function updateQuickColorActiveState() {
+                quickColorBtns.forEach(btn => {
+                    const btnBg = btn.getAttribute('data-bg');
+                    if (btnBg === state.activeQuickBg) {
+                        btn.classList.add('active');
+                    } else {
+                        btn.classList.remove('active');
+                    }
+                });
+            }
+
+            // Schriftart
+            fontSelect.addEventListener('change', () => {
+                state.fontFamily = fontSelect.value;
+                fullRebuild();
+            });
+
+            // Checkbox: Fett
+            boldCheckbox.addEventListener('change', () => {
+                state.isBold = boldCheckbox.checked;
+                lightUpdate();
+                // Fett ändert die Textbreite → nach der lightUpdate-Prüfung ggf. fullRebuild
+                const newWidth = measureSingleTextWidth();
+                if (Math.abs(newWidth - singleTextWidth) > 0.5) {
+                    fullRebuild();
+                }
+            });
+
+            // Checkbox: Kursiv
+            italicCheckbox.addEventListener('change', () => {
+                state.isItalic = italicCheckbox.checked;
+                lightUpdate();
+                const newWidth = measureSingleTextWidth();
+                if (Math.abs(newWidth - singleTextWidth) > 0.5) {
+                    fullRebuild();
+                }
+            });
+
+            // Checkbox: Großbuchstaben
+            uppercaseCheckbox.addEventListener('change', () => {
+                state.forceUppercase = uppercaseCheckbox.checked;
+                lightUpdate();
+                const newWidth = measureSingleTextWidth();
+                if (Math.abs(newWidth - singleTextWidth) > 0.5) {
+                    fullRebuild();
+                }
+            });
+
+            // Vollbild-Button
+            fullscreenBtn.addEventListener('click', () => {
+                if (state.isFullscreen) {
+                    exitFullscreen();
+                } else {
+                    enterFullscreen();
+                }
+            });
+
+            // Vollbild-Änderungen überwachen (z. B. durch ESC-Taste)
+            document.addEventListener('fullscreenchange', onFullscreenChange);
+            document.addEventListener('webkitfullscreenchange', onFullscreenChange);
+            document.addEventListener('msfullscreenchange', onFullscreenChange);
+
+            // Tastaturkürzel: ESC beendet Vollbild (wird automatisch vom Browser behandelt,
+            // aber wir stellen sicher, dass die Leiste danach sichtbar ist)
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape' && state.isFullscreen) {
+                    // Der Browser wird den Vollbildmodus beenden,
+                    // onFullscreenChange kümmert sich um den Rest.
+                    // Wir können hier nichts weiter tun.
+                }
+            });
+
+            // Fenstergröße-Änderung: Ticker neu aufbauen
+            let resizeDebounce = null;
+            window.addEventListener('resize', () => {
+                if (resizeDebounce) clearTimeout(resizeDebounce);
+                resizeDebounce = setTimeout(() => {
+                    fullRebuild();
+                }, 200);
+            });
+
+            // ===========================
+            // Initialisierung
+            // ===========================
+            function init() {
+                // Zustand aus den UI-Elementen initialisieren
+                state.text = textInput.value;
+                state.fontSize = parseInt(fontSizeSlider.value);
+                state.speedValue = parseFloat(speedSlider.value);
+                state.speedPxPerSec = sliderValueToPxPerSec(state.speedValue);
+                state.textColor = textColorPicker.value;
+                state.bgColor = bgColorPicker.value;
+                state.fontFamily = fontSelect.value;
+                state.isBold = boldCheckbox.checked;
+                state.isItalic = italicCheckbox.checked;
+                state.forceUppercase = uppercaseCheckbox.checked;
+                state.activeQuickBg = '#1c1c1e'; // Standard: Dunkelgrau (wie initialer bgColorPicker)
+
+                // Anzeigen aktualisieren
+                fontSizeDisplay.textContent = state.fontSize + 'px';
+                speedDisplay.textContent = state.speedValue.toFixed(1);
+                updateQuickColorActiveState();
+                updateCSSVariables();
+                document.body.style.backgroundColor = state.bgColor;
+
+                // Ticker aufbauen und starten
+                rebuildTickerSpans();
+                startAnimation();
+
+                // Steuerleiste initial sichtbar
+                controlBar.classList.add('visible');
+                document.body.classList.remove('fullscreen');
+            }
+
+            // Anwendung starten
+            init();
+
+            // ===========================
+            // Debug-Informationen (optional, kann entfernt werden)
+            // ===========================
+            console.log('🚀 Laufschrift-Anzeige erfolgreich initialisiert.');
+            console.log('   Text:', state.text);
+            console.log('   Schriftgröße:', state.fontSize + 'px');
+            console.log('   Geschwindigkeit:', state.speedPxPerSec.toFixed(1) + 'px/s');
+            console.log('   Hintergrund:', state.bgColor);
+            console.log('   Schriftfarbe:', state.textColor);
+            console.log('   Schriftart:', state.fontFamily);
+            console.log('   Vollbild-API verfügbar:', !!(
+                document.documentElement.requestFullscreen ||
+                document.documentElement.webkitRequestFullscreen ||
+                document.documentElement.msRequestFullscreen
+            ));
+        })();
+    </script>
+</body>
+</html>
